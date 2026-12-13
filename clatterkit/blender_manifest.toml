@@ -1,0 +1,24 @@
+schema_version = "1.0.0"
+
+id = "clatterkit"
+version = "1.0.0"
+name = "Clatterkit"
+tagline = "Search sound effects and add them at the playhead"
+maintainer = "Clatterkit <support@clatterkit.com>"
+type = "add-on"
+
+website = "https://clatterkit.com/blender/"
+
+tags = ["Sequencer"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:MIT"]
+copyright = ["2026 Clatterkit"]
+
+[permissions]
+network = "Search and download sounds from clatterkit.com"
+files = "Save downloaded sounds next to the .blend file"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "/.git/", "*.zip"]
