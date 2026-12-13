@@ -2,7 +2,7 @@
 
 Search [Clatterkit](https://clatterkit.com) sound effects and music right inside Blender's **Video Sequencer**, listen to them, and add them to the timeline at the playhead in one click.
 
-<!-- Demo GIF goes here: ![Searching and adding a sound in the Video Sequencer](docs/demo.gif) -->
+![Searching for "door slam" in the Clatterkit tab and adding it at the playhead in Blender 5.2](docs/demo.gif)
 
 - Search by plain words ("heavy door slam", "whoosh for a fast transition").
 - Play a preview before you use it.
@@ -14,7 +14,7 @@ Search [Clatterkit](https://clatterkit.com) sound effects and music right inside
 
 ### Blender 4.2 and newer
 
-1. Build the zip from a copy of this repository (or download `clatterkit-1.0.0.zip` from the Releases page once one is published):
+1. Download `clatterkit-1.0.0.zip` from the [latest release](https://github.com/clatterkit/clatterkit-blender/releases/latest), or build it from a copy of this repository:
    `blender --command extension build --source-dir clatterkit --output-dir .`
 2. In Blender: **Edit > Preferences > Get Extensions**, open the menu at the top right and choose **Install from Disk**, then pick the zip.
 3. **Edit > Preferences > System > Network**: turn on **Allow Online Access**, so the add-on can reach clatterkit.com.
