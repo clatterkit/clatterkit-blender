@@ -6,7 +6,7 @@
 bl_info = {
     "name": "Clatterkit",
     "author": "Clatterkit",
-    "version": (1, 5, 0),
+    "version": (1, 5, 1),
     "blender": (3, 6, 0),
     "location": "Video Sequencer or 3D View > Sidebar (N) > Clatterkit",
     "description": "Audition sound effects and place them at the playhead",
@@ -30,7 +30,9 @@ import urllib.parse
 import urllib.request
 
 SITE = "https://clatterkit.com"
-USER_AGENT = "Clatterkit-Blender/" + ".".join(map(str, bl_info["version"]))
+# Blender removes bl_info from installed extensions, so keep the version.
+VERSION = bl_info["version"]
+USER_AGENT = "Clatterkit-Blender/" + ".".join(map(str, VERSION))
 PAGE = 20
 
 
@@ -286,6 +288,9 @@ _play_origin = 0.0
 _playing = ""
 # Similar sounds offered by "Try another", and the ones this strip already had.
 _alts = {}
+# A newer version on the site, like "1.6.0". Looked up once, after the panel was opened.
+_newer = ""
+_seen = _asked = False
 
 
 def _saved_rows():
@@ -312,6 +317,8 @@ def _cancel_aux(*kinds):
             tmp.unlink(missing_ok=True)
             if kind == "mini":
                 _attempted.discard(pending_item["id"])
+            elif kind == "version":
+                _attempted.discard("version")
 
 
 def _background(kind, url, item=None):
@@ -353,7 +360,7 @@ def _catalog():
 
 
 def _finish_background(p):
-    global _more
+    global _more, _newer
     if not _online():
         _cancel_aux()
         return
@@ -367,6 +374,10 @@ def _finish_background(p):
             if kind == "catalog":
                 _read_shapes(tmp)
                 tmp.replace(_folder() / "shapes.json")
+            elif kind == "version":
+                _newer = _newer_version(json.loads(tmp.read_bytes()))
+                if _asked:
+                    p.status = "" if _newer else "You have the newest version"
             elif kind == "more":
                 data = json.loads(tmp.read_bytes())
                 if data["offset"] == len(_rows):
@@ -380,6 +391,8 @@ def _finish_background(p):
         except Exception as exc:
             if kind == "more":
                 p.status = "Scroll to retry loading more"
+            elif kind == "version" and _asked:
+                p.status = "Could not check for updates"
             print("Clatterkit", kind, exc)
         finally:
             tmp.unlink(missing_ok=True)
@@ -600,6 +613,95 @@ def _premium(item):
     return item.get("access") == "all-access"
 
 
+def _numbers(version):
+    return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
+
+
+def _check_version():
+    _attempted.add("version")
+    _background("version", SITE + "/blender/index.json")
+
+
+def _newer_version(listing):
+    """The version on the site, if it is newer than this one and works in this Blender."""
+    for entry in listing["data"]:
+        # Blender 3.6 to 4.1 use the single file, which is always the same version.
+        fits = bpy.app.version < (4, 2, 0) or _numbers(entry["blender_version_min"]) <= bpy.app.version
+        if entry["id"] == "clatterkit" and fits and _numbers(entry["version"]) > VERSION:
+            return ".".join(map(str, _numbers(entry["version"])))
+    return ""
+
+
+def _fetch_file(url, path):
+    subprocess.run(
+        [sys.executable, "-I", __file__, url, str(path)], stdin=subprocess.DEVNULL, timeout=40, check=True
+    )
+
+
+def _install_newer(version):
+    """Put the new version where this one came from. False if that place does not have it yet."""
+    import addon_utils
+
+    if bpy.app.version < (4, 2, 0):
+        with tempfile.TemporaryDirectory() as folder:
+            new = Path(folder) / "clatterkit.py"
+            _fetch_file(SITE + "/blender/clatterkit.py", new)
+            code = new.read_text(encoding="utf8")
+            compile(code, "clatterkit.py", "exec")
+            if '"version": (%s)' % ", ".join(version.split(".")) not in code:
+                return False
+            old = Path(__file__).with_suffix(".part")
+            shutil.copyfile(new, old)
+            os.replace(old, __file__)
+        addon_utils.disable(__name__)
+        return bool(addon_utils.enable(__name__))
+
+    repos = bpy.context.preferences.extensions.repos
+    parts = __name__.split(".")
+    home = SITE + "/blender/index.json"
+    if parts[0] == "bl_ext":
+        repo = next(r for r in repos if r.module == parts[1])
+    else:
+        # The old single file: move to the extension. It switches this one off when it starts.
+        repo = next((r for r in repos if r.use_remote_url and r.remote_url == home), None)
+        if not repo:
+            repo = repos.new(name="Clatterkit", module="clatterkit", remote_url=home)
+        repo.enabled = True
+    module = repo.module
+    manifest = Path(repo.directory) / "clatterkit" / "blender_manifest.toml"
+    if repo.use_remote_url:
+        index = list(repos).index(repo)
+        bpy.ops.extensions.repo_sync(repo_index=index)
+        bpy.ops.extensions.package_install(repo_index=index, pkg_id="clatterkit", enable_on_install=True)
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            new = Path(folder) / "clatterkit.zip"
+            _fetch_file(f"{SITE}/blender/clatterkit-{version}.zip", new)
+            bpy.ops.extensions.package_install_files(
+                filepath=str(new), repo=module, enable_on_install=True
+            )
+    found = re.search(r'^version = "(.+?)"', manifest.read_text(encoding="utf8"), re.M)
+    return _numbers(found[1]) >= _numbers(version) and f"bl_ext.{module}.clatterkit" in (
+        bpy.context.preferences.addons
+    )
+
+
+def _update():
+    """Runs from its own timer: this add-on is switched off and replaced while it works."""
+    version = _newer
+    try:
+        done = _install_newer(version)
+        text = "Updated to " + version if done else "Get the new version on the site"
+    except Exception as exc:
+        print("Clatterkit update:", exc)
+        done, text = False, "Could not update · get it on the site"
+    p = getattr(bpy.context.window_manager, "clatterkit", None)
+    if p:
+        p.status = text
+    if not done:
+        bpy.ops.wm.url_open(url=SITE + "/blender/")
+
+
 def _account_action(p, action):
     _stop()
     p.wall = False
@@ -631,6 +733,12 @@ def _menu(context):
         layout.prop(p, "native", text="Standard Blender controls")
         _button(layout, "expand", "WINDOW", "Open in a new window")
         layout.operator("wm.url_open", text="Open clatterkit.com", icon="URL").url = SITE
+        layout.separator()
+        if _newer:
+            _button(layout, "update", "IMPORT", "Update to " + _newer)
+        else:
+            mine = ".".join(map(str, VERSION))
+            _button(layout, "check", "FILE_REFRESH", f"Check for updates (now {mine})")
 
     context.window_manager.popup_menu(menu, title="Clatterkit")
 
@@ -733,6 +841,8 @@ def _tick():
         _popouts.intersection_update(w.as_pointer() for w in bpy.context.window_manager.windows)
         _popouts_3d.intersection_update(_popouts)
     p = bpy.context.window_manager.clatterkit
+    if _seen and "version" not in _attempted and _online():
+        _check_version()
     _finish_background(p)
     if _handle:
         if _handle.status != aud.STATUS_PLAYING:
@@ -1517,12 +1627,16 @@ class CLATTERKIT_OT_action(bpy.types.Operator):
             "try": "Replace this sound with a similar one",
             "use": "Put the sound below in its place",
             "goes": "Choose where added sounds go",
+            "update": "Install the new version now. Your project stays open",
+            "later": "Hide this until Blender starts again",
+            "check": "Look for a new version",
             "next": "Next page",
             "prev": "Previous page",
             "tag": "Search for " + props.value,
         }.get(props.action, "")
 
     def execute(self, context):
+        global _newer, _asked
         p = context.window_manager.clatterkit
         a = self.action
         if _job and _job["kind"] in _BUSY and a != "cancel":
@@ -1535,6 +1649,21 @@ class CLATTERKIT_OT_action(bpy.types.Operator):
             _menu(context)
         elif a == "expand":
             _expand(context)
+        elif a == "update":
+            if not _online():
+                p.status = "Online access is off"
+            elif _newer:
+                _stop()
+                _cancel()
+                p.status = "Updating…"
+                # A moment later, so the message is on screen first.
+                bpy.app.timers.register(_update, first_interval=0.2)
+        elif a == "later":
+            _newer = ""
+        elif a == "check":
+            _asked = True
+            p.status = "Checking…" if _online() else "Online access is off"
+            _check_version()
         elif a == "cancel":
             _cancel()
             _sync_account()
@@ -1911,6 +2040,8 @@ _HINTS = {
     "volume": "Preview volume",
     "native": "Account and settings",
     "select": "Click to listen",
+    "update": "Installs it now, your project stays open",
+    "later": "Hide until Blender starts again",
     "goes:object": "The sound comes from this object",
     "goes:timeline": "The sound is a strip in the sequencer",
 }
@@ -1967,6 +2098,12 @@ def _top(ui, p):
     if not _online():
         ui.label(9, y + 11, "Turn on Preferences › System › Online Access", 11, "f4bb7d", limit=w - 18)
         y += 24
+    if _newer and _online():
+        _text_button(ui, "update", w - 92, y, 60, "Update", True)
+        hot = ui.target("later", w - 28, y, 20, 22)
+        ui.icon("close", w - 18, y + 11, _TEXT if hot else _MUTED, 0.7)
+        ui.label(9, y + 11, f"Version {_newer} is out", 12, limit=w - 106)
+        y += 28
     if _job and _job["kind"] == "login":
         if _job.get("auth_url"):
             _text_button(ui, "copy_link", w - 140, y, 70, "Copy link")
@@ -2739,11 +2876,17 @@ class _Panel:
     bl_options = {"HIDE_HEADER"}
 
     def draw(self, context):
+        global _seen
+        _seen = True
         p = context.window_manager.clatterkit
         if _custom(context):
             self.layout.separator()
             return
         col = self.layout.column()
+        if _newer and _online():
+            row = col.row(align=True)
+            _button(row, "update", "IMPORT", "Update to " + _newer)
+            _button(row, "later", "X")
         if _account:
             _button(col, "account", "USER", _account["name"])
         else:

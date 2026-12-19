@@ -18,11 +18,11 @@ Search [Clatterkit](https://clatterkit.com) sound effects and music inside Blend
 
 ### Blender 4.2 and newer
 
-The easiest way: open [clatterkit.com/blender](https://clatterkit.com/blender/) and drag the button into Blender. Blender then also offers you new versions.
+The easiest way: open [clatterkit.com/blender](https://clatterkit.com/blender/) and drag the button into Blender. When a new version is out, the panel shows an **Update** button.
 
 Or install the file:
 
-1. Download `clatterkit-1.5.0.zip` from the [latest release](https://github.com/clatterkit/clatterkit-blender/releases/latest), or build it from a copy of this repository:
+1. Download `clatterkit-1.5.1.zip` from the [latest release](https://github.com/clatterkit/clatterkit-blender/releases/latest), or build it from a copy of this repository:
    `blender --command extension build --source-dir clatterkit --output-dir .`
 2. In Blender: **Edit > Preferences > Get Extensions**, open the menu at the top right and choose **Install from Disk**, then pick the zip.
 3. **Edit > Preferences > System > Network**: turn on **Allow Online Access**, so the add-on can reach clatterkit.com.
