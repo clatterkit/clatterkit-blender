@@ -11,7 +11,7 @@ Open an issue with your Blender version, your operating system, what you did, an
 The add-on is one file, [`clatterkit/__init__.py`](clatterkit/__init__.py), plus [`clatterkit/blender_manifest.toml`](clatterkit/blender_manifest.toml).
 
 1. Build a zip: `blender --command extension build --source-dir clatterkit --output-dir .`
-2. In Blender: Edit > Preferences > Get Extensions, then **Install from Disk** (menu at the top right) and pick the zip. Or, while you work, link the folder: `blender --command extension install-file -r user_default -e clatterkit-1.0.0.zip`.
+2. In Blender: Edit > Preferences > Get Extensions, then **Install from Disk** (menu at the top right) and pick the zip. Or, while you work, link the folder: `blender --command extension install-file -r user_default -e clatterkit-1.5.0.zip`.
 3. Check it still loads: `python -m py_compile clatterkit/__init__.py` and `blender --command extension validate clatterkit`.
 
 Please keep it working in Blender 3.6 (as a legacy add-on, through `bl_info`) and in Blender 4.2 and newer (as an extension). Blender 5 renamed `sequences` to `strips`; the add-on checks for both.
